@@ -1,17 +1,210 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <title>List2Table</title>
-    <style>
-        body { font-family: sans-serif; padding: 20px; }
-        textarea { width: 100%; height: 150px; margin-bottom: 10px; }
-        button { padding: 10px 20px; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>List2Table — حوّل قائمتك إلى جدول</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    padding: 24px;
+    max-width: 900px;
+    margin: 0 auto;
+    background: #f7f7f8;
+    color: #1a1a1a;
+  }
+  h1 { font-size: 1.6rem; margin-bottom: 8px; }
+  p.sub { color: #555; margin-top: 0; }
+  textarea {
+    width: 100%;
+    height: 160px;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 14px;
+    resize: vertical;
+    background: #fff;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin: 12px 0;
+  }
+  select, button {
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button.primary {
+    background: #2563eb;
+    color: #fff;
+    border-color: #2563eb;
+  }
+  button.primary:hover { background: #1d4ed8; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .table-wrap {
+    overflow-x: auto;
+    margin-top: 16px;
+    background: #fff;
+    border-radius: 8px;
+    border: 1px solid #e5e5e5;
+  }
+  table { border-collapse: collapse; width: 100%; }
+  th, td {
+    border: 1px solid #e5e5e5;
+    padding: 8px 12px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  th { background: #f0f0f0; font-weight: 600; }
+  .msg { margin-top: 12px; color: #b91c1c; font-size: 14px; }
+  .hidden { display: none; }
+</style>
 </head>
 <body>
-    <h1>حوّل قائمتك إلى جدول</h1>
-    <textarea placeholder="الصق قائمتك هنا..."></textarea>
-    <button>تحويل</button>
+  <h1>حوّل قائمتك إلى جدول</h1>
+  <p class="sub">الصق قائمتك الفوضوية (كل سطر عنصر، والقيم مفصولة بفاصلة أو Tab أو مسافة)، ثم اضغط "معاينة الجدول".</p>
+
+  <textarea id="input" placeholder="مثال:
+أحمد, 0501234567, الرياض
+سارة, 0559876543, جدة
+خالد, 0531112222, الدمام"></textarea>
+
+  <div class="controls">
+    <label for="delimiter">الفاصل:</label>
+    <select id="delimiter">
+      <option value="comma">فاصلة ( , )</option>
+      <option value="tab">Tab</option>
+      <option value="space">مسافة</option>
+      <option value="semicolon">فاصلة منقوطة ( ; )</option>
+    </select>
+    <button id="previewBtn" class="primary">معاينة الجدول</button>
+    <button id="downloadBtn" disabled>تحميل CSV</button>
+  </div>
+
+  <div id="message" class="msg hidden"></div>
+
+  <div id="tableWrap" class="table-wrap hidden">
+    <table id="resultTable"></table>
+  </div>
+
+<script>
+  const inputEl = document.getElementById('input');
+  const delimiterEl = document.getElementById('delimiter');
+  const previewBtn = document.getElementById('previewBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const messageEl = document.getElementById('message');
+  const tableWrap = document.getElementById('tableWrap');
+  const resultTable = document.getElementById('resultTable');
+
+  let currentRows = [];
+
+  function getDelimiterValue() {
+    const val = delimiterEl.value;
+    if (val === 'comma') return ',';
+    if (val === 'tab') return '\t';
+    if (val === 'semicolon') return ';';
+    return ' ';
+  }
+
+  function parseText(text, delimiter) {
+    const lines = text.trim().split(/\r?\n/).filter(line => line.trim() !== '');
+    return lines.map(line => {
+      if (delimiter === ' ') {
+        return line.trim().split(/\s+/);
+      }
+      return line.split(delimiter).map(cell => cell.trim());
+    });
+  }
+
+  function showMessage(msg) {
+    messageEl.textContent = msg;
+    messageEl.classList.remove('hidden');
+  }
+
+  function hideMessage() {
+    messageEl.classList.add('hidden');
+  }
+
+  function renderTable(rows) {
+    resultTable.innerHTML = '';
+    if (rows.length === 0) return;
+
+    const colCount = Math.max(...rows.map(r => r.length));
+
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    for (let i = 0; i < colCount; i++) {
+      const th = document.createElement('th');
+      th.textContent = 'العمود ' + (i + 1);
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    resultTable.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    rows.forEach(row => {
+      const tr = document.createElement('tr');
+      for (let i = 0; i < colCount; i++) {
+        const td = document.createElement('td');
+        td.textContent = row[i] !== undefined ? row[i] : '';
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    });
+    resultTable.appendChild(tbody);
+
+    tableWrap.classList.remove('hidden');
+  }
+
+  previewBtn.addEventListener('click', () => {
+    hideMessage();
+    const text = inputEl.value;
+    if (!text.trim()) {
+      showMessage('الرجاء لصق نص أولاً.');
+      return;
+    }
+    const delimiter = getDelimiterValue();
+    currentRows = parseText(text, delimiter);
+
+    if (currentRows.length === 0) {
+      showMessage('لم يتم العثور على صفوف صالحة.');
+      return;
+    }
+
+    renderTable(currentRows);
+    downloadBtn.disabled = false;
+  });
+
+  function escapeCsvCell(cell) {
+    const str = String(cell);
+    return '"' + str.replace(/"/g, '""') + '"';
+  }
+
+  function rowsToCsv(rows) {
+    const csvLines = rows.map(row => row.map(escapeCsvCell).join(','));
+    return '\uFEFF' + csvLines.join('\n');
+  }
+
+  downloadBtn.addEventListener('click', () => {
+    if (currentRows.length === 0) return;
+    const csv = rowsToCsv(currentRows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'list2table.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+</script>
 </body>
 </html>
